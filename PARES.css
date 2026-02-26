@@ -1,0 +1,587 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Sardinha Cripto — Pair Trading Dashboard</title>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300;400;500;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+  :root{--bg:#0A0B0F;--surface:rgba(255,255,255,0.02);--border:rgba(255,255,255,0.05);--text:#E8E8E8;--text-dim:rgba(255,255,255,0.35);--text-muted:rgba(255,255,255,0.2);--green:#00FFA3;--red:#FF4757;--yellow:#FFD93D;--accent:#00FFA3}
+  body{background:var(--bg);color:var(--text);font-family:'JetBrains Mono','Fira Code',monospace;min-height:100vh;overflow-x:hidden}
+  .grid-bg{position:fixed;inset:0;background-image:linear-gradient(rgba(0,255,163,0.03) 1px,transparent 1px),linear-gradient(90deg,rgba(0,255,163,0.03) 1px,transparent 1px);background-size:60px 60px;pointer-events:none;z-index:0}
+  .glow-top{position:fixed;top:-200px;left:50%;transform:translateX(-50%);width:800px;height:400px;background:radial-gradient(ellipse,rgba(0,255,163,0.07) 0%,transparent 70%);pointer-events:none;z-index:0}
+  .container{position:relative;z-index:1;max-width:1480px;margin:0 auto;padding:24px 16px}
+  .header{display:flex;align-items:center;justify-content:space-between;margin-bottom:20px;flex-wrap:wrap;gap:14px}
+  .header-left{display:flex;align-items:center;gap:14px}
+  .logo-icon{width:48px;height:48px;border-radius:12px;overflow:hidden;box-shadow:0 0 28px rgba(0,255,163,0.25),0 0 60px rgba(247,147,26,0.15);flex-shrink:0}
+  .logo-icon img{width:100%;height:100%;object-fit:cover;display:block}
+  .header-title{font-family:'Space Grotesk',sans-serif;font-size:22px;font-weight:700;color:#fff;letter-spacing:-0.5px}
+  .live-badge{color:var(--green);font-size:11px;font-weight:500;margin-left:8px;vertical-align:middle;animation:pulse 2s infinite}
+  .header-sub{font-size:10px;color:var(--text-dim);letter-spacing:0.8px;margin-top:2px}
+  .header-right{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+  .search-wrap{position:relative}
+  .search-icon{position:absolute;left:10px;top:50%;transform:translateY(-50%);color:rgba(255,255,255,0.25);font-size:13px;pointer-events:none}
+  .search-input{background:rgba(255,255,255,0.05);border:1px solid rgba(255,255,255,0.08);border-radius:8px;padding:7px 10px 7px 30px;color:var(--text);font-family:inherit;font-size:11px;outline:none;width:180px;transition:border-color 0.2s}
+  .search-input:focus{border-color:rgba(0,255,163,0.4)}.search-input::placeholder{color:rgba(255,255,255,0.2)}
+  .refresh-group{display:flex;align-items:center;gap:4px;background:rgba(255,255,255,0.03);border-radius:8px;padding:3px 7px}
+  .refresh-label{font-size:9px;color:var(--text-dim)}
+  .refresh-btn{background:transparent;border:1px solid transparent;color:rgba(255,255,255,0.35);border-radius:4px;padding:2px 7px;font-size:10px;cursor:pointer;font-family:inherit;transition:all 0.15s}
+  .refresh-btn.active{background:rgba(0,255,163,0.12);border-color:rgba(0,255,163,0.3);color:var(--green)}
+  .status-dot{width:7px;height:7px;border-radius:50%;display:inline-block;animation:pulse 2s infinite}
+  .status-dot.ok{background:var(--green)}.status-dot.err{background:var(--red)}
+  .status-time{font-size:10px;color:var(--text-dim);margin-left:5px}
+  .cat-bar{display:flex;gap:5px;margin-bottom:14px;flex-wrap:wrap}
+  .cat-btn{background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.06);border-radius:20px;padding:4px 12px;font-size:10px;font-family:inherit;font-weight:500;color:rgba(255,255,255,0.4);cursor:pointer;transition:all 0.15s;letter-spacing:0.3px}
+  .cat-btn:hover{transform:translateY(-1px)}
+  .cat-btn.active{color:var(--accent);background:rgba(0,255,163,0.08);border-color:rgba(0,255,163,0.25)}
+  .cat-btn .count{margin-left:4px;font-size:9px;opacity:0.6}
+  /* Signal filter */
+  .sig-filter{display:flex;gap:5px;margin-bottom:14px;flex-wrap:wrap;align-items:center}
+  .sig-filter-label{font-size:9px;color:var(--text-dim);letter-spacing:0.5px;margin-right:4px}
+  .sig-filter-btn{background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.06);border-radius:6px;padding:3px 10px;font-size:10px;font-family:inherit;font-weight:500;color:rgba(255,255,255,0.35);cursor:pointer;transition:all 0.15s}
+  .sig-filter-btn.active{border-color:rgba(0,255,163,0.3);color:var(--green);background:rgba(0,255,163,0.06)}
+  .sig-filter-btn.long-f.active{border-color:rgba(0,255,163,0.4);color:#00FFA3;background:rgba(0,255,163,0.08)}
+  .sig-filter-btn.short-f.active{border-color:rgba(255,71,87,0.4);color:#FF4757;background:rgba(255,71,87,0.08)}
+  .sig-filter-btn.cross-f.active{border-color:rgba(255,217,61,0.4);color:#FFD93D;background:rgba(255,217,61,0.08)}
+
+  .stats-bar{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;margin-bottom:14px}
+  .stat-card{background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:10px 14px}
+  .stat-label{font-size:9px;color:var(--text-dim);letter-spacing:0.5px;margin-bottom:3px}
+  .stat-value{font-size:18px;font-weight:600;color:#fff;font-family:'Space Grotesk',sans-serif}
+  .error-banner{background:rgba(255,71,87,0.08);border:1px solid rgba(255,71,87,0.2);border-radius:8px;padding:10px 16px;margin-bottom:14px;font-size:12px;color:var(--red)}
+  .loading{text-align:center;padding:80px 20px;color:rgba(255,255,255,0.3)}
+  .loading-icon{font-size:36px;margin-bottom:12px;animation:bounce 1.5s infinite}
+
+  /* Legend */
+  .legend{display:flex;gap:12px;flex-wrap:wrap;margin-bottom:14px;padding:8px 14px;background:rgba(255,255,255,0.02);border:1px solid var(--border);border-radius:8px;font-size:9px;color:var(--text-dim);align-items:center}
+  .legend-item{display:flex;align-items:center;gap:4px}
+
+  /* Table */
+  .table-wrap{background:var(--surface);border:1px solid var(--border);border-radius:12px;overflow:hidden}
+  .table-head{display:grid;grid-template-columns:1.8fr 0.7fr 0.7fr 1.8fr 80px 0.7fr 70px;gap:6px;padding:10px 16px;background:rgba(255,255,255,0.02);border-bottom:1px solid var(--border);font-size:9px;color:var(--text-dim);letter-spacing:0.7px;font-weight:600;text-transform:uppercase}
+  .table-head .sortable{cursor:pointer;user-select:none;transition:color 0.15s}
+  .table-head .sortable:hover{color:var(--green)}
+  .sort-arrow{margin-left:2px}.sort-arrow.active{color:var(--green)}
+  .pair-row{display:grid;grid-template-columns:1.8fr 0.7fr 0.7fr 1.8fr 80px 0.7fr 70px;gap:6px;padding:8px 16px;align-items:center;border-bottom:1px solid rgba(255,255,255,0.025);font-size:12px;transition:all 0.15s}
+  .pair-row:last-child{border-bottom:none}
+  .pair-row:hover{background:rgba(255,255,255,0.03)}
+  .pair-row.has-cross{background:rgba(255,217,61,0.03)}
+  .pair-stripe{width:3px;height:22px;border-radius:2px;flex-shrink:0}
+  .pair-name-wrap{display:flex;align-items:center;gap:8px}
+  .pair-name{font-weight:600;font-size:12px;letter-spacing:0.3px}
+  .pair-long{color:var(--green)}.pair-sep{color:rgba(255,255,255,0.15);margin:0 2px}.pair-short{color:var(--red)}
+  .pair-cat{font-size:8px;margin-top:1px;letter-spacing:0.5px;text-transform:uppercase}
+  .price-cell{text-align:right;font-size:11px;color:rgba(255,255,255,0.6);border-radius:4px;padding:1px 3px}
+  .sparkline-cell{display:flex;justify-content:center}
+  .ratio-cell{text-align:right;font-weight:600;color:#fff;font-size:12px}
+  .change-cell{text-align:right}
+  .change-badge{font-size:10px;font-weight:500;padding:1px 6px;border-radius:3px;display:inline-block}
+  .change-badge.up{color:var(--green);background:rgba(0,255,163,0.08)}
+  .change-badge.down{color:var(--red);background:rgba(255,71,87,0.08)}
+
+  /* Signal badges */
+  .sig-cell{display:flex;gap:3px;flex-wrap:nowrap}
+  .sig-badge{display:inline-flex;align-items:center;gap:2px;font-size:8px;padding:2px 5px;border-radius:3px;font-weight:600;letter-spacing:0.2px;white-space:nowrap;min-width:42px;justify-content:center;position:relative}
+  .sig-badge .tf{opacity:0.7;font-weight:400;margin-right:1px}
+  .sig-long{background:rgba(0,255,163,0.12);color:#00FFA3;border:1px solid rgba(0,255,163,0.2)}
+  .sig-short{background:rgba(255,71,87,0.12);color:#FF4757;border:1px solid rgba(255,71,87,0.2)}
+  .sig-neutral{background:rgba(255,255,255,0.04);color:rgba(255,255,255,0.25);border:1px solid rgba(255,255,255,0.06)}
+  .sig-build{background:rgba(255,255,255,0.02);color:rgba(255,255,255,0.12);border:1px solid rgba(255,255,255,0.04)}
+  .sig-golden{background:rgba(0,255,163,0.2);color:#00FFA3;border:1px solid rgba(0,255,163,0.4);box-shadow:0 0 6px rgba(0,255,163,0.2)}
+  .sig-death{background:rgba(255,71,87,0.2);color:#FF4757;border:1px solid rgba(255,71,87,0.4);box-shadow:0 0 6px rgba(255,71,87,0.2)}
+  .sig-cross-up{background:rgba(0,255,163,0.15);color:#00FFA3;border:1px solid rgba(0,255,163,0.3)}
+  .sig-cross-down{background:rgba(255,71,87,0.15);color:#FF4757;border:1px solid rgba(255,71,87,0.3)}
+  .cross-icon{font-size:9px}
+
+  /* Alert banner for recent crosses */
+  .alert-bar{margin-bottom:14px}
+  .alert-item{display:flex;align-items:center;gap:8px;padding:6px 14px;border-radius:8px;font-size:11px;margin-bottom:4px;animation:fadeIn 0.3s ease}
+  .alert-item.long-alert{background:rgba(0,255,163,0.06);border:1px solid rgba(0,255,163,0.15);color:var(--green)}
+  .alert-item.short-alert{background:rgba(255,71,87,0.06);border:1px solid rgba(255,71,87,0.15);color:var(--red)}
+  .alert-time{font-size:9px;opacity:0.6;margin-left:auto}
+
+  .flash-green{animation:flashG 0.5s ease-out}.flash-red{animation:flashR 0.5s ease-out}
+  .empty-msg{text-align:center;padding:40px;color:var(--text-muted);font-size:13px}
+  .footer{margin-top:18px;display:flex;justify-content:space-between;align-items:center;font-size:9px;color:var(--text-muted);flex-wrap:wrap;gap:8px}
+  .pair-count-badge{display:inline-block;background:rgba(0,255,163,0.1);color:var(--green);font-size:10px;font-weight:600;padding:2px 8px;border-radius:12px;border:1px solid rgba(0,255,163,0.2);margin-left:8px;vertical-align:middle;font-family:'Space Grotesk',sans-serif}
+  .unavail-note{font-size:9px;color:var(--text-muted);margin-bottom:10px;padding:5px 10px;background:rgba(255,255,255,0.02);border-radius:6px;border:1px solid var(--border)}
+
+  @keyframes pulse{0%,100%{opacity:1}50%{opacity:0.4}}
+  @keyframes bounce{0%,100%{transform:translateY(0)}50%{transform:translateY(-8px)}}
+  @keyframes flashG{from{background:rgba(0,255,163,0.2)}to{background:transparent}}
+  @keyframes flashR{from{background:rgba(255,71,87,0.2)}to{background:transparent}}
+  @keyframes fadeIn{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:translateY(0)}}
+  ::-webkit-scrollbar{width:6px}::-webkit-scrollbar-track{background:#12131A}::-webkit-scrollbar-thumb{background:#2A2D3A;border-radius:3px}
+  @media(max-width:900px){
+    .table-head,.pair-row{grid-template-columns:1.5fr 0.6fr 0.6fr 1.4fr 60px}
+    .hide-mobile{display:none!important}.search-input{width:130px}
+  }
+</style>
+</head>
+<body>
+<div class="grid-bg"></div>
+<div class="glow-top"></div>
+<div class="container">
+  <div class="header">
+    <div class="header-left">
+      <div class="logo-icon"><img src="data:image/jpeg;base64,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" alt="Sardinha Cripto"></div>
+      <div>
+        <div class="header-title">Sardinha Cripto <span class="live-badge">● LIVE</span><span class="pair-count-badge" id="totalPairsBadge">—</span></div>
+        <div class="header-sub">PAIR TRADING • SINAIS EMA 50/200 • HYPERLIQUID</div>
+      </div>
+    </div>
+    <div class="header-right">
+      <div class="search-wrap"><span class="search-icon">⌕</span><input class="search-input" id="searchInput" placeholder="Buscar par..." oninput="render()"></div>
+      <div class="refresh-group">
+        <span class="refresh-label">Refresh:</span>
+        <button class="refresh-btn active" data-interval="3" onclick="setRefresh(3)">3s</button>
+        <button class="refresh-btn" data-interval="5" onclick="setRefresh(5)">5s</button>
+        <button class="refresh-btn" data-interval="10" onclick="setRefresh(10)">10s</button>
+      </div>
+      <div><span class="status-dot ok" id="statusDot"></span><span class="status-time" id="statusTime">—</span></div>
+    </div>
+  </div>
+  <div class="cat-bar" id="catBar"></div>
+  <div class="sig-filter" id="sigFilter">
+    <span class="sig-filter-label">FILTRAR SINAIS:</span>
+    <button class="sig-filter-btn active" onclick="setSigFilter('all')">Todos</button>
+    <button class="sig-filter-btn long-f" onclick="setSigFilter('long')">🟢 Long</button>
+    <button class="sig-filter-btn short-f" onclick="setSigFilter('short')">🔴 Short</button>
+    <button class="sig-filter-btn cross-f" onclick="setSigFilter('cross')">⚡ Cruzamentos</button>
+  </div>
+  <div class="legend">
+    <span style="font-weight:600;color:rgba(255,255,255,0.5)">LEGENDA:</span>
+    <span class="legend-item"><span class="sig-badge sig-long" style="font-size:8px">LONG</span> Ratio &gt; EMA50 &gt; EMA200</span>
+    <span class="legend-item"><span class="sig-badge sig-cross-up" style="font-size:8px">↗ LONG</span> Ratio cruzou EMA p/ cima</span>
+    <span class="legend-item"><span class="sig-badge sig-golden" style="font-size:8px">⬆ GC</span> Golden Cross (EMA50 &gt; EMA200)</span>
+    <span class="legend-item"><span class="sig-badge sig-short" style="font-size:8px">SHORT</span> Ratio &lt; EMA50 &lt; EMA200</span>
+    <span class="legend-item"><span class="sig-badge sig-cross-down" style="font-size:8px">↘ SHT</span> Ratio cruzou EMA p/ baixo</span>
+    <span class="legend-item"><span class="sig-badge sig-death" style="font-size:8px">⬇ DC</span> Death Cross (EMA50 &lt; EMA200)</span>
+    <span class="legend-item"><span class="sig-badge sig-neutral" style="font-size:8px">—</span> Neutro</span>
+    <span class="legend-item"><span class="sig-badge sig-build" style="font-size:8px">···</span> Acumulando dados</span>
+  </div>
+  <div class="alert-bar" id="alertBar"></div>
+  <div class="unavail-note" id="unavailNote" style="display:none"></div>
+  <div class="error-banner" id="errorBanner" style="display:none"></div>
+  <div class="loading" id="loadingMsg"><div class="loading-icon">₿</div><div>Carregando preços do Hyperliquid...</div></div>
+  <div id="mainContent" style="display:none">
+    <div class="stats-bar" id="statsBar"></div>
+    <div class="table-wrap">
+      <div class="table-head">
+        <div class="sortable" onclick="setSort('pair')">Par <span class="sort-arrow" id="sortPair">↕</span></div>
+        <div style="text-align:right">Long</div>
+        <div style="text-align:right">Short</div>
+        <div style="text-align:center">Sinais EMA 50/200</div>
+        <div style="text-align:center" class="hide-mobile">Spark</div>
+        <div class="sortable hide-mobile" style="text-align:right" onclick="setSort('ratio')">Ratio <span class="sort-arrow" id="sortRatio">↕</span></div>
+        <div class="sortable" style="text-align:right" onclick="setSort('change')">Var <span class="sort-arrow" id="sortChange">↕</span></div>
+      </div>
+      <div id="tableBody"></div>
+    </div>
+    <div class="footer">
+      <div>EMA = Média Móvel Exponencial (50 e 200 períodos) • Candles: 5m/15m/1h • Sinais ficam mais confiáveis com tempo • Dados: Hyperliquid API</div>
+      <div style="display:flex;align-items:center;gap:6px"><span>Powered by</span><span style="color:#F7931A;font-weight:600">Sardinha Cripto</span><span>×</span><span style="color:#00FFA3;font-weight:600">Pear Protocol</span><span>×</span><span style="font-weight:600">Hyperliquid</span></div>
+    </div>
+  </div>
+</div>
+
+<script>
+// ═══════════════════════════════════════════════════════
+//  PAIRS CONFIG
+// ═══════════════════════════════════════════════════════
+const PAIRS = [
+  // BTC Pairs
+  {long:"BTC",short:"ETH",cat:"BTC Pairs"},{long:"BTC",short:"SOL",cat:"BTC Pairs"},{long:"BTC",short:"BNB",cat:"BTC Pairs"},
+  {long:"BTC",short:"XRP",cat:"BTC Pairs"},{long:"BTC",short:"ADA",cat:"BTC Pairs"},{long:"BTC",short:"DOGE",cat:"BTC Pairs"},
+  {long:"BTC",short:"AVAX",cat:"BTC Pairs"},{long:"BTC",short:"DOT",cat:"BTC Pairs"},{long:"BTC",short:"LINK",cat:"BTC Pairs"},
+  {long:"BTC",short:"LTC",cat:"BTC Pairs"},{long:"BTC",short:"TON",cat:"BTC Pairs"},{long:"BTC",short:"TRX",cat:"BTC Pairs"},
+  {long:"BTC",short:"ATOM",cat:"BTC Pairs"},{long:"BTC",short:"UNI",cat:"BTC Pairs"},{long:"BTC",short:"SUI",cat:"BTC Pairs"},
+  {long:"BTC",short:"APT",cat:"BTC Pairs"},{long:"BTC",short:"NEAR",cat:"BTC Pairs"},{long:"BTC",short:"HYPE",cat:"BTC Pairs"},
+  {long:"BTC",short:"INJ",cat:"BTC Pairs"},{long:"BTC",short:"TIA",cat:"BTC Pairs"},{long:"BTC",short:"ARB",cat:"BTC Pairs"},
+  {long:"BTC",short:"OP",cat:"BTC Pairs"},{long:"BTC",short:"SEI",cat:"BTC Pairs"},{long:"BTC",short:"FIL",cat:"BTC Pairs"},
+  {long:"BTC",short:"STX",cat:"BTC Pairs"},{long:"BTC",short:"RUNE",cat:"BTC Pairs"},{long:"BTC",short:"FTM",cat:"BTC Pairs"},
+  {long:"BTC",short:"ICP",cat:"BTC Pairs"},{long:"BTC",short:"AAVE",cat:"BTC Pairs"},{long:"BTC",short:"MKR",cat:"BTC Pairs"},
+  {long:"BTC",short:"PENDLE",cat:"BTC Pairs"},{long:"BTC",short:"ONDO",cat:"BTC Pairs"},{long:"BTC",short:"RENDER",cat:"BTC Pairs"},
+  {long:"BTC",short:"TAO",cat:"BTC Pairs"},{long:"BTC",short:"FET",cat:"BTC Pairs"},{long:"BTC",short:"WLD",cat:"BTC Pairs"},
+  {long:"BTC",short:"PEPE",cat:"BTC Pairs"},{long:"BTC",short:"SHIB",cat:"BTC Pairs"},{long:"BTC",short:"WIF",cat:"BTC Pairs"},
+  {long:"BTC",short:"BONK",cat:"BTC Pairs"},{long:"BTC",short:"FLOKI",cat:"BTC Pairs"},{long:"BTC",short:"TRUMP",cat:"BTC Pairs"},
+  {long:"BTC",short:"FARTCOIN",cat:"BTC Pairs"},{long:"BTC",short:"DYDX",cat:"BTC Pairs"},{long:"BTC",short:"JUP",cat:"BTC Pairs"},
+  {long:"BTC",short:"PYTH",cat:"BTC Pairs"},{long:"BTC",short:"PAXG",cat:"BTC Pairs"},
+  // PAXG (Ouro) Pairs
+  {long:"PAXG",short:"ETH",cat:"PAXG (Ouro)"},{long:"PAXG",short:"SOL",cat:"PAXG (Ouro)"},{long:"PAXG",short:"BNB",cat:"PAXG (Ouro)"},
+  {long:"PAXG",short:"XRP",cat:"PAXG (Ouro)"},{long:"PAXG",short:"ADA",cat:"PAXG (Ouro)"},{long:"PAXG",short:"DOGE",cat:"PAXG (Ouro)"},
+  {long:"PAXG",short:"AVAX",cat:"PAXG (Ouro)"},{long:"PAXG",short:"DOT",cat:"PAXG (Ouro)"},{long:"PAXG",short:"LINK",cat:"PAXG (Ouro)"},
+  {long:"PAXG",short:"LTC",cat:"PAXG (Ouro)"},{long:"PAXG",short:"TON",cat:"PAXG (Ouro)"},{long:"PAXG",short:"ATOM",cat:"PAXG (Ouro)"},
+  {long:"PAXG",short:"SUI",cat:"PAXG (Ouro)"},{long:"PAXG",short:"APT",cat:"PAXG (Ouro)"},{long:"PAXG",short:"NEAR",cat:"PAXG (Ouro)"},
+  {long:"PAXG",short:"HYPE",cat:"PAXG (Ouro)"},{long:"PAXG",short:"INJ",cat:"PAXG (Ouro)"},{long:"PAXG",short:"TIA",cat:"PAXG (Ouro)"},
+  {long:"PAXG",short:"ARB",cat:"PAXG (Ouro)"},{long:"PAXG",short:"AAVE",cat:"PAXG (Ouro)"},{long:"PAXG",short:"MKR",cat:"PAXG (Ouro)"},
+  {long:"PAXG",short:"RENDER",cat:"PAXG (Ouro)"},{long:"PAXG",short:"TAO",cat:"PAXG (Ouro)"},{long:"PAXG",short:"FET",cat:"PAXG (Ouro)"},
+  {long:"PAXG",short:"PEPE",cat:"PAXG (Ouro)"},{long:"PAXG",short:"WIF",cat:"PAXG (Ouro)"},{long:"PAXG",short:"DYDX",cat:"PAXG (Ouro)"},
+  {long:"ETH",short:"PAXG",cat:"PAXG (Ouro)"},{long:"SOL",short:"PAXG",cat:"PAXG (Ouro)"},{long:"HYPE",short:"PAXG",cat:"PAXG (Ouro)"},
+  // Blue Chip
+  {long:"ETH",short:"SOL",cat:"Blue Chip"},{long:"SOL",short:"ETH",cat:"Blue Chip"},{long:"ETH",short:"BNB",cat:"Blue Chip"},
+  {long:"SOL",short:"XRP",cat:"Blue Chip"},{long:"ETH",short:"XRP",cat:"Blue Chip"},{long:"ETH",short:"AVAX",cat:"Blue Chip"},
+  {long:"ETH",short:"DOT",cat:"Blue Chip"},{long:"ETH",short:"LINK",cat:"Blue Chip"},
+  // Hyperliquid
+  {long:"HYPE",short:"ETH",cat:"Hyperliquid"},{long:"HYPE",short:"SOL",cat:"Hyperliquid"},{long:"HYPE",short:"DYDX",cat:"Hyperliquid"},
+  {long:"HYPE",short:"ARB",cat:"Hyperliquid"},{long:"HYPE",short:"OP",cat:"Hyperliquid"},{long:"HYPE",short:"JUP",cat:"Hyperliquid"},
+  // Meme
+  {long:"DOGE",short:"SHIB",cat:"Meme"},{long:"PEPE",short:"SHIB",cat:"Meme"},{long:"DOGE",short:"PEPE",cat:"Meme"},
+  {long:"WIF",short:"BONK",cat:"Meme"},{long:"FARTCOIN",short:"BONK",cat:"Meme"},{long:"TRUMP",short:"DOGE",cat:"Meme"},
+  {long:"FLOKI",short:"SHIB",cat:"Meme"},{long:"POPCAT",short:"WIF",cat:"Meme"},{long:"TRUMP",short:"PEPE",cat:"Meme"},
+  {long:"GOAT",short:"FARTCOIN",cat:"Meme"},{long:"SPX",short:"PEPE",cat:"Meme"},
+  // DeFi
+  {long:"LINK",short:"UNI",cat:"DeFi"},{long:"AAVE",short:"UNI",cat:"DeFi"},{long:"ONDO",short:"PENDLE",cat:"DeFi"},
+  {long:"MKR",short:"AAVE",cat:"DeFi"},{long:"CRV",short:"SNX",cat:"DeFi"},{long:"LDO",short:"PENDLE",cat:"DeFi"},
+  {long:"LINK",short:"AAVE",cat:"DeFi"},{long:"JUP",short:"UNI",cat:"DeFi"},
+  // L1
+  {long:"SOL",short:"AVAX",cat:"L1"},{long:"AVAX",short:"DOT",cat:"L1"},{long:"SUI",short:"APT",cat:"L1"},
+  {long:"NEAR",short:"FTM",cat:"L1"},{long:"SUI",short:"SEI",cat:"L1"},{long:"INJ",short:"TIA",cat:"L1"},
+  {long:"ATOM",short:"DOT",cat:"L1"},{long:"SOL",short:"SUI",cat:"L1"},{long:"TON",short:"TRX",cat:"L1"},
+  {long:"NEAR",short:"APT",cat:"L1"},{long:"SUI",short:"AVAX",cat:"L1"},{long:"ICP",short:"FIL",cat:"L1"},
+  // L2
+  {long:"ARB",short:"OP",cat:"L2"},{long:"STRK",short:"ZK",cat:"L2"},{long:"ARB",short:"STRK",cat:"L2"},
+  // AI
+  {long:"RENDER",short:"FET",cat:"AI"},{long:"TAO",short:"FET",cat:"AI"},{long:"WLD",short:"FET",cat:"AI"},
+  {long:"AI16Z",short:"FET",cat:"AI"},{long:"RENDER",short:"WLD",cat:"AI"},{long:"TAO",short:"RENDER",cat:"AI"},
+  {long:"GRASS",short:"FET",cat:"AI"},{long:"VIRTUAL",short:"WLD",cat:"AI"},{long:"TAO",short:"WLD",cat:"AI"},
+  {long:"AIXBT",short:"AI16Z",cat:"AI"},
+  // Cosmos
+  {long:"INJ",short:"TIA",cat:"Cosmos"},{long:"ATOM",short:"TIA",cat:"Cosmos"},{long:"INJ",short:"ATOM",cat:"Cosmos"},
+];
+
+const CATEGORIES=["Todos","BTC Pairs","PAXG (Ouro)","Blue Chip","Hyperliquid","Meme","DeFi","L1","L2","AI","Cosmos"];
+const CAT_COLORS={"BTC Pairs":"#F7931A","PAXG (Ouro)":"#FFD700","Blue Chip":"#3861FB",Hyperliquid:"#00FFA3",Meme:"#FF6B9D",DeFi:"#627EEA",L1:"#E84142",L2:"#28A0F0",AI:"#B088F9",Cosmos:"#6F7390"};
+const TFS=["5m","15m","1h"];
+const TF_MS={"5m":300000,"15m":900000,"1h":3600000};
+
+// ═══════ STATE ═══════
+let prices={},prevPrices={},ratioHistory={},activeCat="Todos",sortBy="pair",sortDir="asc",
+    refreshMs=3000,intervalId=null,isLoaded=false,flashMap={},availableCoins=new Set(),
+    unavailTokens=new Set(),totalConfigured=PAIRS.length,sigFilterMode="all";
+
+// EMA + Candle data per pair per timeframe
+let candles={};   // "BTC-ETH-5m" → [{time, close}]
+let emas={};      // "BTC-ETH-5m" → {ema50, ema200, prevEma50, prevEma200, prevClose, candleCount}
+let recentAlerts=[]; // [{time, pair, tf, type, msg}]
+
+// ═══════ UTILS ═══════
+function fmtPrice(n){if(!n||isNaN(n))return"—";if(n>=1000)return"$"+n.toLocaleString("en-US",{minimumFractionDigits:2,maximumFractionDigits:2});if(n>=1)return"$"+n.toFixed(4);if(n>=0.001)return"$"+n.toFixed(6);return"$"+n.toFixed(8)}
+function fmtRatio(n){if(!n||isNaN(n))return"—";if(n>=10000)return n.toFixed(1);if(n>=100)return n.toFixed(2);if(n>=1)return n.toFixed(4);return n.toFixed(6)}
+function fmtPct(p){if(p==null||isNaN(p))return null;return(p>=0?"+":"")+p.toFixed(2)+"%"}
+
+// ═══════ EMA CALCULATION ═══════
+function emaK(period){return 2/(period+1)}
+
+function updateCandlesAndEMA(pairKey, ratio, now){
+  for(const tf of TFS){
+    const period=TF_MS[tf];
+    const ck=pairKey+"-"+tf;
+    if(!candles[ck])candles[ck]=[];
+    if(!emas[ck])emas[ck]={ema50:null,ema200:null,prevEma50:null,prevEma200:null,prevClose:null,candleCount:0};
+
+    const arr=candles[ck];
+    const em=emas[ck];
+    const currentPeriodStart=Math.floor(now/period)*period;
+
+    // Check if new candle
+    if(arr.length===0||arr[arr.length-1].time!==currentPeriodStart){
+      // Close previous candle and compute EMA
+      if(arr.length>0){
+        const closedPrice=arr[arr.length-1].close;
+        em.prevEma50=em.ema50;
+        em.prevEma200=em.ema200;
+        em.prevClose=closedPrice;
+
+        // Update EMA50
+        if(em.ema50===null) em.ema50=closedPrice;
+        else em.ema50=closedPrice*emaK(50)+em.ema50*(1-emaK(50));
+
+        // Update EMA200
+        if(em.ema200===null) em.ema200=closedPrice;
+        else em.ema200=closedPrice*emaK(200)+em.ema200*(1-emaK(200));
+
+        em.candleCount++;
+      }
+      arr.push({time:currentPeriodStart,close:ratio});
+      if(arr.length>250)arr.shift();
+    } else {
+      // Update current candle close
+      arr[arr.length-1].close=ratio;
+    }
+  }
+}
+
+function getSignal(pairKey, tf){
+  const ck=pairKey+"-"+tf;
+  const em=emas[ck];
+  const arr=candles[ck];
+  if(!em||!arr||arr.length===0)return{state:"build",count:0,need:3};
+
+  const currentRatio=arr[arr.length-1].close;
+  const count=em.candleCount;
+
+  // Need at least a few candles
+  if(count<3)return{state:"build",count,need:3};
+
+  const e50=em.ema50, e200=em.ema200;
+  if(e50===null)return{state:"build",count,need:3};
+
+  // Detect crosses (compare current candle position vs EMAs with previous)
+  let priceCross=null, emaCross=null;
+
+  if(em.prevClose!==null && em.prevEma50!==null){
+    // Price crossing EMA50
+    if(em.prevClose<=em.prevEma50 && currentRatio>e50) priceCross="up";
+    else if(em.prevClose>=em.prevEma50 && currentRatio<e50) priceCross="down";
+  }
+
+  if(e200!==null && em.prevEma50!==null && em.prevEma200!==null){
+    // EMA50 crossing EMA200 (golden/death cross)
+    if(em.prevEma50<=em.prevEma200 && e50>e200) emaCross="golden";
+    else if(em.prevEma50>=em.prevEma200 && e50<e200) emaCross="death";
+  }
+
+  // Determine state
+  let state;
+  if(e200===null||count<10){
+    // Only EMA50 reliable
+    state=currentRatio>e50?"above50":"below50";
+  } else {
+    const abv50=currentRatio>e50, abv200=currentRatio>e200, e50up=e50>e200;
+    if(abv50&&abv200&&e50up) state="strong_long";
+    else if(!abv50&&!abv200&&!e50up) state="strong_short";
+    else if(abv50&&e50up) state="long";
+    else if(!abv50&&!e50up) state="short";
+    else state="neutral";
+  }
+
+  return{state,count,e50,e200,ratio:currentRatio,priceCross,emaCross,confidence:Math.min(count/50,1)};
+}
+
+// ═══════ FETCH ═══════
+async function fetchPrices(){
+  try{
+    const res=await fetch("https://api.hyperliquid.xyz/info",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({type:"allMids"})});
+    if(!res.ok)throw new Error("HTTP "+res.status);
+    const data=await res.json();
+    const now=Date.now();
+
+    flashMap={};
+    for(const c in data){const cu=parseFloat(data[c]),pr=parseFloat(prices[c]);if(pr&&cu!==pr)flashMap[c]=cu>pr?"green":"red"}
+    prevPrices={...prices};prices=data;availableCoins=new Set(Object.keys(data));
+
+    unavailTokens=new Set();
+    PAIRS.forEach(p=>{if(!availableCoins.has(p.long))unavailTokens.add(p.long);if(!availableCoins.has(p.short))unavailTokens.add(p.short)});
+
+    // Update ratio history + candles + EMAs
+    PAIRS.forEach(p=>{
+      const k=p.long+"-"+p.short;
+      const lp=parseFloat(data[p.long]),sp=parseFloat(data[p.short]);
+      if(lp&&sp){
+        const r=lp/sp;
+        if(!ratioHistory[k])ratioHistory[k]=[];
+        ratioHistory[k].push({t:now,r});
+        if(ratioHistory[k].length>120)ratioHistory[k]=ratioHistory[k].slice(-120);
+        updateCandlesAndEMA(k,r,now);
+
+        // Check for alerts (crosses)
+        for(const tf of TFS){
+          const sig=getSignal(k,tf);
+          if(sig.priceCross==="up")addAlert(k,tf,"cross_up",`${p.long}/${p.short} — Ratio cruzou ACIMA da EMA50 (${tf})`);
+          if(sig.priceCross==="down")addAlert(k,tf,"cross_down",`${p.long}/${p.short} — Ratio cruzou ABAIXO da EMA50 (${tf})`);
+          if(sig.emaCross==="golden")addAlert(k,tf,"golden",`${p.long}/${p.short} — GOLDEN CROSS: EMA50 > EMA200 (${tf})`);
+          if(sig.emaCross==="death")addAlert(k,tf,"death",`${p.long}/${p.short} — DEATH CROSS: EMA50 < EMA200 (${tf})`);
+        }
+      }
+    });
+
+    document.getElementById("statusDot").className="status-dot ok";
+    document.getElementById("statusTime").textContent=new Date().toLocaleTimeString();
+    document.getElementById("errorBanner").style.display="none";
+    if(!isLoaded){isLoaded=true;document.getElementById("loadingMsg").style.display="none";document.getElementById("mainContent").style.display=""}
+    if(unavailTokens.size>0){const n=document.getElementById("unavailNote");n.textContent="ℹ Tokens não encontrados: "+[...unavailTokens].sort().join(", ");n.style.display=""}
+    render();setTimeout(()=>{flashMap={}},600);
+  }catch(e){
+    document.getElementById("statusDot").className="status-dot err";
+    const b=document.getElementById("errorBanner");b.textContent="⚠ Erro: "+e.message+". Tentando novamente...";b.style.display="";
+  }
+}
+
+function addAlert(pair,tf,type,msg){
+  // Deduplicate (same pair+tf+type within 60s)
+  const now=Date.now();
+  const dup=recentAlerts.find(a=>a.pair===pair&&a.tf===tf&&a.type===type&&(now-a.time)<60000);
+  if(dup)return;
+  recentAlerts.unshift({time:now,pair,tf,type,msg});
+  if(recentAlerts.length>20)recentAlerts.pop();
+}
+
+// ═══════ CONTROLS ═══════
+function setRefresh(s){refreshMs=s*1000;document.querySelectorAll(".refresh-btn").forEach(b=>b.classList.toggle("active",parseInt(b.dataset.interval)===s));clearInterval(intervalId);intervalId=setInterval(fetchPrices,refreshMs)}
+function setCat(c){activeCat=c;renderCatBar();render()}
+function setSort(c){if(sortBy===c)sortDir=sortDir==="asc"?"desc":"asc";else{sortBy=c;sortDir=c==="change"?"desc":"asc"}render()}
+function setSigFilter(m){
+  sigFilterMode=m;
+  document.querySelectorAll(".sig-filter-btn").forEach(b=>{
+    const bm=b.textContent.includes("Todos")?"all":b.textContent.includes("Long")?"long":b.textContent.includes("Short")?"short":"cross";
+    b.classList.toggle("active",bm===m);
+  });
+  render();
+}
+
+// ═══════ SPARKLINE ═══════
+function sparklineSVG(key){
+  const hist=ratioHistory[key];if(!hist||hist.length<2)return'<div style="width:70px;height:24px"></div>';
+  const vals=hist.map(h=>h.r),min=Math.min(...vals),max=Math.max(...vals),range=max-min||1,w=70,h=24;
+  const pts=vals.map((v,i)=>{const x=(i/(vals.length-1))*w,y=h-((v-min)/range)*(h-4)-2;return x+","+y}).join(" ");
+  const isUp=vals[vals.length-1]>=vals[0],color=isUp?"#00FFA3":"#FF4757",id="sg"+key.replace(/[^a-zA-Z0-9]/g,"");
+  return`<svg width="${w}" height="${h}" style="display:block"><defs><linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="${color}" stop-opacity="0.3"/><stop offset="100%" stop-color="${color}" stop-opacity="0"/></linearGradient></defs><polygon points="0,${h} ${pts} ${w},${h}" fill="url(#${id})"/><polyline points="${pts}" fill="none" stroke="${color}" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+}
+
+// ═══════ SIGNAL BADGE HTML ═══════
+function sigBadgeHTML(pairKey, tf){
+  const sig=getSignal(pairKey,tf);
+  const label=tf.replace("m","");
+
+  if(sig.state==="build"){
+    const pct=sig.count>0?Math.round((sig.count/3)*100):0;
+    return`<span class="sig-badge sig-build" title="Acumulando candles: ${sig.count}"><span class="tf">${label}</span>${pct<100?pct+"%":"···"}</span>`;
+  }
+
+  let cls,icon="",text="",title="";
+  const conf=sig.confidence!==undefined?sig.confidence:1;
+  const opacity=conf<0.5?`opacity:${0.4+conf}`:"";
+
+  // Check for recent crosses (flash effect)
+  if(sig.emaCross==="golden"){cls="sig-golden";icon="⬆";text="GC";title=`GOLDEN CROSS — EMA50 cruzou acima da EMA200\nEMA50: ${sig.e50?.toFixed(4)} | EMA200: ${sig.e200?.toFixed(4)}`}
+  else if(sig.emaCross==="death"){cls="sig-death";icon="⬇";text="DC";title=`DEATH CROSS — EMA50 cruzou abaixo da EMA200\nEMA50: ${sig.e50?.toFixed(4)} | EMA200: ${sig.e200?.toFixed(4)}`}
+  else if(sig.priceCross==="up"){cls="sig-cross-up";icon="↗";text="LNG";title=`Ratio cruzou ACIMA da EMA50\nRatio: ${sig.ratio?.toFixed(4)} | EMA50: ${sig.e50?.toFixed(4)}`}
+  else if(sig.priceCross==="down"){cls="sig-cross-down";icon="↘";text="SHT";title=`Ratio cruzou ABAIXO da EMA50\nRatio: ${sig.ratio?.toFixed(4)} | EMA50: ${sig.e50?.toFixed(4)}`}
+  else if(sig.state==="strong_long"){cls="sig-long";icon="▲";text="LNG";title=`LONG — Ratio > EMA50 > EMA200\nR:${sig.ratio?.toFixed(4)} E50:${sig.e50?.toFixed(4)} E200:${sig.e200?.toFixed(4)}`}
+  else if(sig.state==="long"||sig.state==="above50"){cls="sig-long";icon="";text="LNG";title=`Long — Ratio acima da EMA50\nR:${sig.ratio?.toFixed(4)} E50:${sig.e50?.toFixed(4)}`}
+  else if(sig.state==="strong_short"){cls="sig-short";icon="▼";text="SHT";title=`SHORT — Ratio < EMA50 < EMA200\nR:${sig.ratio?.toFixed(4)} E50:${sig.e50?.toFixed(4)} E200:${sig.e200?.toFixed(4)}`}
+  else if(sig.state==="short"||sig.state==="below50"){cls="sig-short";icon="";text="SHT";title=`Short — Ratio abaixo da EMA50\nR:${sig.ratio?.toFixed(4)} E50:${sig.e50?.toFixed(4)}`}
+  else{cls="sig-neutral";icon="";text="—";title="Neutro"}
+
+  return`<span class="sig-badge ${cls}" title="${title}" style="${opacity}"><span class="tf">${label}</span>${icon?`<span class="cross-icon">${icon}</span>`:""}${text}</span>`;
+}
+
+function pairHasSignal(pairKey, filterMode){
+  if(filterMode==="all")return true;
+  for(const tf of TFS){
+    const sig=getSignal(pairKey,tf);
+    if(filterMode==="long"&&(sig.state==="strong_long"||sig.state==="long"||sig.state==="above50"||sig.priceCross==="up"||sig.emaCross==="golden"))return true;
+    if(filterMode==="short"&&(sig.state==="strong_short"||sig.state==="short"||sig.state==="below50"||sig.priceCross==="down"||sig.emaCross==="death"))return true;
+    if(filterMode==="cross"&&(sig.priceCross||sig.emaCross))return true;
+  }
+  return false;
+}
+
+function pairHasAnyCross(pairKey){
+  for(const tf of TFS){const sig=getSignal(pairKey,tf);if(sig.priceCross||sig.emaCross)return true}
+  return false;
+}
+
+// ═══════ RENDER ═══════
+function getAvailablePairs(){return PAIRS.filter(p=>availableCoins.size===0||(availableCoins.has(p.long)&&availableCoins.has(p.short)))}
+function getChange(k){const h=ratioHistory[k];if(!h||h.length<2)return null;return((h[h.length-1].r-h[0].r)/h[0].r)*100}
+
+function renderCatBar(){
+  document.getElementById("catBar").innerHTML=CATEGORIES.map(cat=>{
+    const a=activeCat===cat,col=CAT_COLORS[cat]||"#00FFA3";
+    const avail=cat==="Todos"?getAvailablePairs().length:getAvailablePairs().filter(p=>p.cat===cat).length;
+    const cnt=cat==="Todos"?"":`<span class="count">${avail}</span>`;
+    const st=a?`color:${col};background:${col}18;border-color:${col}40`:"";
+    return`<button class="cat-btn${a?" active":""}" style="${st}" onclick="setCat('${cat}')">${cat}${cnt}</button>`;
+  }).join("");
+}
+
+function renderAlerts(){
+  const now=Date.now();
+  const recent=recentAlerts.filter(a=>(now-a.time)<120000); // Last 2 min
+  if(!recent.length){document.getElementById("alertBar").innerHTML="";return}
+  document.getElementById("alertBar").innerHTML=recent.slice(0,6).map(a=>{
+    const isLong=a.type==="cross_up"||a.type==="golden";
+    const cls=isLong?"long-alert":"short-alert";
+    const icon=a.type==="golden"?"⬆ GOLDEN CROSS":a.type==="death"?"⬇ DEATH CROSS":a.type==="cross_up"?"↗ ENTRADA LONG":"↘ ENTRADA SHORT";
+    const ago=Math.round((now-a.time)/1000);
+    return`<div class="alert-item ${cls}"><span style="font-weight:600">${icon}</span><span>${a.msg}</span><span class="alert-time">${ago}s atrás</span></div>`;
+  }).join("");
+}
+
+function render(){
+  const search=document.getElementById("searchInput").value.toLowerCase();
+  let filtered=getAvailablePairs().filter(p=>{
+    const k=p.long+"-"+p.short;
+    const catOk=activeCat==="Todos"||p.cat===activeCat;
+    const sOk=!search||(p.long+"/"+p.short).toLowerCase().includes(search)||p.long.toLowerCase().includes(search)||p.short.toLowerCase().includes(search)||p.cat.toLowerCase().includes(search);
+    const sigOk=pairHasSignal(k,sigFilterMode);
+    return catOk&&sOk&&sigOk;
+  });
+
+  filtered.sort((a,b)=>{let va,vb;const ka=a.long+"-"+a.short,kb=b.long+"-"+b.short;
+    if(sortBy==="pair"){va=a.long+"/"+a.short;vb=b.long+"/"+b.short}
+    else if(sortBy==="ratio"){const la=parseFloat(prices[a.long]),sa=parseFloat(prices[a.short]),lb=parseFloat(prices[b.long]),sb=parseFloat(prices[b.short]);va=la&&sa?la/sa:0;vb=lb&&sb?lb/sb:0}
+    else if(sortBy==="change"){va=getChange(ka)??-999;vb=getChange(kb)??-999}
+    if(typeof va==="string")return sortDir==="asc"?va.localeCompare(vb):vb.localeCompare(va);return sortDir==="asc"?va-vb:vb-va;
+  });
+
+  ["pair","ratio","change"].forEach(c=>{const el=document.getElementById("sort"+c.charAt(0).toUpperCase()+c.slice(1));if(el){el.textContent=sortBy===c?(sortDir==="asc"?"↑":"↓"):"↕";el.className="sort-arrow"+(sortBy===c?" active":"")}});
+
+  const availCount=getAvailablePairs().length;
+  document.getElementById("totalPairsBadge").textContent=filtered.length+(filtered.length<availCount?" / "+availCount:"")+" pares";
+
+  const trackedTokens=new Set();getAvailablePairs().forEach(p=>{trackedTokens.add(p.long);trackedTokens.add(p.short)});
+
+  // Count signals
+  let longCount=0,shortCount=0,crossCount=0;
+  getAvailablePairs().forEach(p=>{
+    const k=p.long+"-"+p.short;
+    for(const tf of TFS){
+      const sig=getSignal(k,tf);
+      if(sig.state==="strong_long"||sig.state==="long"||sig.state==="above50")longCount++;
+      if(sig.state==="strong_short"||sig.state==="short"||sig.state==="below50")shortCount++;
+      if(sig.priceCross||sig.emaCross)crossCount++;
+    }
+  });
+
+  document.getElementById("statsBar").innerHTML=[
+    {label:"📊 Pares",val:availCount},
+    {label:"🟢 Sinais Long",val:longCount},
+    {label:"🔴 Sinais Short",val:shortCount},
+    {label:"⚡ Cruzamentos",val:crossCount},
+    {label:"🪙 Tokens",val:trackedTokens.size},
+    {label:"⏱ Refresh",val:(refreshMs/1000)+"s"},
+  ].map(s=>`<div class="stat-card"><div class="stat-label">${s.label}</div><div class="stat-value">${s.val}</div></div>`).join("");
+
+  renderAlerts();
+
+  if(!filtered.length){document.getElementById("tableBody").innerHTML=`<div class="empty-msg">Nenhum par encontrado${sigFilterMode!=="all"?" com o filtro selecionado":""}</div>`;return}
+
+  document.getElementById("tableBody").innerHTML=filtered.map(p=>{
+    const k=p.long+"-"+p.short,lp=parseFloat(prices[p.long]),sp=parseFloat(prices[p.short]),ratio=lp&&sp?lp/sp:null,change=getChange(k),
+      col=CAT_COLORS[p.cat]||"#888",fL=flashMap[p.long]==="green"?"flash-green":flashMap[p.long]==="red"?"flash-red":"",
+      fS=flashMap[p.short]==="green"?"flash-green":flashMap[p.short]==="red"?"flash-red":"";
+    let ch='<span style="color:rgba(255,255,255,0.12);font-size:10px">—</span>';
+    if(change!=null){const cls=change>=0?"up":"down";ch=`<span class="change-badge ${cls}">${fmtPct(change)}</span>`}
+    const hasCross=pairHasAnyCross(k);
+
+    return`<div class="pair-row${hasCross?" has-cross":""}">
+      <div class="pair-name-wrap"><span class="pair-stripe" style="background:${col}"></span><div><div class="pair-name"><span class="pair-long">${p.long}</span><span class="pair-sep">/</span><span class="pair-short">${p.short}</span></div><div class="pair-cat" style="color:${col}">${p.cat}</div></div></div>
+      <div class="price-cell ${fL}">${fmtPrice(lp)}</div>
+      <div class="price-cell ${fS}">${fmtPrice(sp)}</div>
+      <div class="sig-cell">${TFS.map(tf=>sigBadgeHTML(k,tf)).join("")}</div>
+      <div class="sparkline-cell hide-mobile">${sparklineSVG(k)}</div>
+      <div class="ratio-cell hide-mobile">${ratio?fmtRatio(ratio):"—"}</div>
+      <div class="change-cell">${ch}</div>
+    </div>`;
+  }).join("");
+}
+
+// ═══════ INIT ═══════
+renderCatBar();fetchPrices();intervalId=setInterval(fetchPrices,refreshMs);
+</script>
+</body>
+</html>
